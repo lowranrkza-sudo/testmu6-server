@@ -12,17 +12,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract testmu6-server-complete-v1.zip if present
+      - name: Extract server source zip if present
         shell: pwsh
         run: |
-          if (-not (Test-Path "1.ConnectServer/ConnectServer.sln")) {
+          if (Test-Path "testmu6-server-complete-v2.zip") {
+            Write-Host "Extracting testmu6-server-complete-v2.zip..."
+            Expand-Archive -Path "testmu6-server-complete-v2.zip" -DestinationPath "." -Force
+          } elseif (-not (Test-Path "1.ConnectServer/ConnectServer.sln")) {
             if (Test-Path "testmu6-server-complete-v1.zip") {
               Write-Host "Extracting testmu6-server-complete-v1.zip..."
               Expand-Archive -Path "testmu6-server-complete-v1.zip" -DestinationPath "." -Force
             } else {
-              Write-Error "Missing 1.ConnectServer/ConnectServer.sln and testmu6-server-complete-v1.zip"
+              Write-Error "Missing server source files"
               exit 1
             }
+          }
+          if (-not (Test-Path "Util/MD5.cpp")) {
+            Write-Error "Missing Util/MD5.cpp — upload testmu6-server-complete-v2.zip or Util/ folder"
+            exit 1
           }
 
       - name: Setup MSBuild
@@ -52,9 +59,19 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "out_exe" | Out-Null
-          Get-ChildItem -Path "1.ConnectServer","2.DataServer","3.JoinServer","4.GameServer" -Recurse -Filter "*.exe" | ForEach-Object {
-            Copy-Item $_.FullName -Destination "out_exe\$($_.Name)" -Force
-            Write-Host "Collected: $($_.Name) ($($_.Length) bytes)"
+          $roots = @(".", "..\MuServer")
+          foreach ($r in $roots) {
+            if (Test-Path $r) {
+              Get-ChildItem -Path $r -Recurse -Filter "*.exe" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\out_exe\\" } | ForEach-Object {
+                $rel = $_.FullName.Replace((Resolve-Path $r).Path, "").TrimStart("\") -replace "\\", "_"
+                Copy-Item $_.FullName -Destination "out_exe\$rel" -Force
+                Write-Host "Collected: $rel ($($_.Length) bytes)"
+              }
+            }
+          }
+          if ((Get-ChildItem "out_exe" -Filter "*.exe").Count -eq 0) {
+            Write-Error "No .exe files collected!"
+            exit 1
           }
 
       - name: Upload Server EXE Artifact
