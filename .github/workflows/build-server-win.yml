@@ -15,7 +15,19 @@ jobs:
       - name: Extract server source zip if present
         shell: pwsh
         run: |
-          if (Test-Path "testmu6-server-complete-v3.zip") {
+          if (Test-Path "testmu6-server-complete-v7.zip") {
+            Write-Host "Extracting testmu6-server-complete-v7.zip..."
+            Expand-Archive -Path "testmu6-server-complete-v7.zip" -DestinationPath "." -Force
+          } elseif (Test-Path "testmu6-server-complete-v6.zip") {
+            Write-Host "Extracting testmu6-server-complete-v6.zip..."
+            Expand-Archive -Path "testmu6-server-complete-v6.zip" -DestinationPath "." -Force
+          } elseif (Test-Path "testmu6-server-complete-v5.zip") {
+            Write-Host "Extracting testmu6-server-complete-v5.zip..."
+            Expand-Archive -Path "testmu6-server-complete-v5.zip" -DestinationPath "." -Force
+          } elseif (Test-Path "testmu6-server-complete-v4.zip") {
+            Write-Host "Extracting testmu6-server-complete-v4.zip..."
+            Expand-Archive -Path "testmu6-server-complete-v4.zip" -DestinationPath "." -Force
+          } elseif (Test-Path "testmu6-server-complete-v3.zip") {
             Write-Host "Extracting testmu6-server-complete-v3.zip..."
             Expand-Archive -Path "testmu6-server-complete-v3.zip" -DestinationPath "." -Force
           } elseif (Test-Path "testmu6-server-complete-v2.zip") {
@@ -31,7 +43,7 @@ jobs:
             }
           }
           if (-not (Test-Path "Util/MD5.cpp")) {
-            Write-Error "Missing Util/MD5.cpp - upload testmu6-server-complete-v3.zip or Util/ folder"
+            Write-Error "Missing Util/MD5.cpp - upload testmu6-server-complete-v7.zip or Util/ folder"
             exit 1
           }
 
