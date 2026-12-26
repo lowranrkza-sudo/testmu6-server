@@ -35,6 +35,27 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Ensure C++ ATL component is installed (for atltime.h)
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          Write-Host "VS Install Path: $installPath"
+          $atl = Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter "atltime.h" -ErrorAction SilentlyContinue
+          if (-not $atl) {
+            Write-Host "Installing Microsoft.VisualStudio.Component.VC.ATL..."
+            $setup = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
+            $p = Start-Process -FilePath $setup -ArgumentList "modify --installPath `"$installPath`" --add Microsoft.VisualStudio.Component.VC.ATL --quiet --norestart --wait" -Wait -PassThru
+            Write-Host "VS Installer exit code: $($p.ExitCode)"
+            $atl = Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter "atltime.h" -ErrorAction SilentlyContinue
+          }
+          if ($atl) {
+            Write-Host "Found atltime.h: $($atl[0].FullName)"
+          } else {
+            Write-Error "atltime.h still not found after ATL install!"
+            exit 1
+          }
+
       - name: Build ConnectServer (EX603|Win32)
         shell: cmd
         run: msbuild "1.ConnectServer\ConnectServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
