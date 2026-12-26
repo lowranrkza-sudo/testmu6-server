@@ -35,26 +35,47 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Ensure C++ ATL component is installed (for atltime.h)
+      - name: Locate or install C++ ATL (atltime.h) and wire into GameServer
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $installPath = & $vswhere -latest -products * -property installationPath
           Write-Host "VS Install Path: $installPath"
-          $atl = Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter "atltime.h" -ErrorAction SilentlyContinue
-          if (-not $atl) {
+          Get-ChildItem "$installPath\VC\Tools\MSVC" -Directory | ForEach-Object { Write-Host "  MSVC Toolset: $($_.Name)" }
+
+          $atl = @(Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter "atltime.h" -ErrorAction SilentlyContinue)
+          if ($atl.Count -eq 0) {
             Write-Host "Installing Microsoft.VisualStudio.Component.VC.ATL..."
             $setup = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe"
             $p = Start-Process -FilePath $setup -ArgumentList "modify --installPath `"$installPath`" --add Microsoft.VisualStudio.Component.VC.ATL --quiet --norestart --wait" -Wait -PassThru
             Write-Host "VS Installer exit code: $($p.ExitCode)"
-            $atl = Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter "atltime.h" -ErrorAction SilentlyContinue
+            $atl = @(Get-ChildItem -Path "$installPath\VC\Tools\MSVC" -Recurse -Filter "atltime.h" -ErrorAction SilentlyContinue)
           }
-          if ($atl) {
-            Write-Host "Found atltime.h: $($atl[0].FullName)"
-          } else {
-            Write-Error "atltime.h still not found after ATL install!"
+          if ($atl.Count -eq 0) {
+            Write-Error "atltime.h not found after ATL install!"
             exit 1
           }
+          $atl | ForEach-Object { Write-Host "  Found atltime.h: $($_.FullName)" }
+          $atlInc = Split-Path $atl[0].FullName -Parent
+          $atlRoot = Split-Path $atlInc -Parent
+          $atlLib = Join-Path $atlRoot "lib\x86"
+          Write-Host "Using ATL Include: $atlInc"
+          Write-Host "Using ATL Lib x86: $atlLib"
+
+          # Create Directory.Build.props inside 4.GameServer so cl.exe & link.exe always find atltime.h + ATL libs
+          $props = @"
+<Project>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$atlInc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$atlLib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>
+"@
+          Set-Content -Path "4.GameServer\Directory.Build.props" -Value $props -Encoding UTF8
 
       - name: Build ConnectServer (EX603|Win32)
         shell: cmd
