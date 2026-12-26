@@ -15,7 +15,10 @@ jobs:
       - name: Extract server source zip if present
         shell: pwsh
         run: |
-          if (Test-Path "testmu6-server-complete-v2.zip") {
+          if (Test-Path "testmu6-server-complete-v3.zip") {
+            Write-Host "Extracting testmu6-server-complete-v3.zip..."
+            Expand-Archive -Path "testmu6-server-complete-v3.zip" -DestinationPath "." -Force
+          } elseif (Test-Path "testmu6-server-complete-v2.zip") {
             Write-Host "Extracting testmu6-server-complete-v2.zip..."
             Expand-Archive -Path "testmu6-server-complete-v2.zip" -DestinationPath "." -Force
           } elseif (-not (Test-Path "1.ConnectServer/ConnectServer.sln")) {
@@ -28,7 +31,7 @@ jobs:
             }
           }
           if (-not (Test-Path "Util/MD5.cpp")) {
-            Write-Error "Missing Util/MD5.cpp - upload testmu6-server-complete-v2.zip or Util/ folder"
+            Write-Error "Missing Util/MD5.cpp - upload testmu6-server-complete-v3.zip or Util/ folder"
             exit 1
           }
 
