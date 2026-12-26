@@ -1,0 +1,65 @@
+name: Build MU S6 Server (Windows x86)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-server:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract testmu6-server-complete-v1.zip if present
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "1.ConnectServer/ConnectServer.sln")) {
+            if (Test-Path "testmu6-server-complete-v1.zip") {
+              Write-Host "Extracting testmu6-server-complete-v1.zip..."
+              Expand-Archive -Path "testmu6-server-complete-v1.zip" -DestinationPath "." -Force
+            } else {
+              Write-Error "Missing 1.ConnectServer/ConnectServer.sln and testmu6-server-complete-v1.zip"
+              exit 1
+            }
+          }
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build ConnectServer (EX603|Win32)
+        shell: cmd
+        run: msbuild "1.ConnectServer\ConnectServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
+
+      - name: Build DataServer (EX603|Win32)
+        shell: cmd
+        run: msbuild "2.DataServer\DataServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
+
+      - name: Build JoinServer (EX603|Win32)
+        shell: cmd
+        run: msbuild "3.JoinServer\JoinServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
+
+      - name: Build GameServer (EX603|Win32)
+        shell: cmd
+        run: msbuild "4.GameServer\GameServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
+
+      - name: Build GameServerCS (EX603CS|Win32)
+        shell: cmd
+        run: msbuild "4.GameServer\GameServer.sln" /p:Configuration=EX603CS /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
+
+      - name: Collect built EXE artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "out_exe" | Out-Null
+          Get-ChildItem -Path "1.ConnectServer","2.DataServer","3.JoinServer","4.GameServer" -Recurse -Filter "*.exe" | ForEach-Object {
+            Copy-Item $_.FullName -Destination "out_exe\$($_.Name)" -Force
+            Write-Host "Collected: $($_.Name) ($($_.Length) bytes)"
+          }
+
+      - name: Upload Server EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: testmu6-s6-server-win32-exe
+          path: out_exe/*.exe
+          if-no-files-found: error
