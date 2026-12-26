@@ -28,7 +28,7 @@ jobs:
             }
           }
           if (-not (Test-Path "Util/MD5.cpp")) {
-            Write-Error "Missing Util/MD5.cpp — upload testmu6-server-complete-v2.zip or Util/ folder"
+            Write-Error "Missing Util/MD5.cpp - upload testmu6-server-complete-v2.zip or Util/ folder"
             exit 1
           }
 
@@ -62,20 +62,8 @@ jobs:
           Write-Host "Using ATL Include: $atlInc"
           Write-Host "Using ATL Lib x86: $atlLib"
 
-          # Create Directory.Build.props inside 4.GameServer so cl.exe & link.exe always find atltime.h + ATL libs
-          $props = @"
-<Project>
-  <ItemDefinitionGroup>
-    <ClCompile>
-      <AdditionalIncludeDirectories>$atlInc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <Link>
-      <AdditionalLibraryDirectories>$atlLib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-    </Link>
-  </ItemDefinitionGroup>
-</Project>
-"@
-          Set-Content -Path "4.GameServer\Directory.Build.props" -Value $props -Encoding UTF8
+          $xml = "<Project><ItemDefinitionGroup><ClCompile><AdditionalIncludeDirectories>$atlInc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories></ClCompile><Link><AdditionalLibraryDirectories>$atlLib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories></Link></ItemDefinitionGroup></Project>"
+          Set-Content -Path "4.GameServer\Directory.Build.props" -Value $xml -Encoding UTF8
 
       - name: Build ConnectServer (EX603|Win32)
         shell: cmd
