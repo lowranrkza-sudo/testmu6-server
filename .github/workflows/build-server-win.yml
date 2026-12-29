@@ -103,18 +103,10 @@ jobs:
         shell: cmd
         run: msbuild "1.ConnectServer\ConnectServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
 
-      - name: Build DataServer (EX603|Win32)
-        shell: cmd
-        run: msbuild "2.DataServer\DataServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
-
-      - name: Enable SQLite backend for JoinServer (Path B)
-        if: hashFiles('SQLite/3.JoinServer/QueryManager.cpp') != ''
+      - name: Enable SQLite backend for DataServer & JoinServer (Path B)
+        if: hashFiles('SQLite/3.JoinServer/QueryManager.cpp') != '' || hashFiles('SQLite/2.DataServer/QueryManager.cpp') != ''
         shell: pwsh
         run: |
-          $jsDir = "3.JoinServer\JoinServer"
-          $sqliteDir = Join-Path $jsDir "sqlite3"
-          New-Item -ItemType Directory -Force -Path $sqliteDir | Out-Null
-
           Write-Host "Downloading official SQLite amalgamation from sqlite.org..."
           $dlPage = (Invoke-WebRequest -Uri "https://www.sqlite.org/download.html" -UseBasicParsing).Content
           $m = [regex]::Match($dlPage, '(\d{4}/sqlite-amalgamation-\d+\.zip)')
@@ -136,27 +128,39 @@ jobs:
             Write-Error "sqlite3.h or sqlite3.c missing in downloaded archive!"
             exit 1
           }
-          Copy-Item $hFile.FullName -Destination (Join-Path $sqliteDir "sqlite3.h") -Force
-          Copy-Item $cFile.FullName -Destination (Join-Path $sqliteDir "sqlite3.c") -Force
-          Write-Host "Extracted sqlite3.h ($((Get-Item (Join-Path $sqliteDir 'sqlite3.h')).Length) B) and sqlite3.c ($((Get-Item (Join-Path $sqliteDir 'sqlite3.c')).Length) B)"
 
-          Copy-Item "SQLite\3.JoinServer\QueryManager.h" -Destination (Join-Path $jsDir "QueryManager.h") -Force
-          Copy-Item "SQLite\3.JoinServer\QueryManager.cpp" -Destination (Join-Path $jsDir "QueryManager.cpp") -Force
-          Write-Host "Overlaid SQLite QueryManager.h / QueryManager.cpp into $jsDir"
+          $targets = @(
+            @{ Src = "SQLite\2.DataServer"; Dst = "2.DataServer\DataServer"; Proj = "DataServer.vcxproj" },
+            @{ Src = "SQLite\3.JoinServer"; Dst = "3.JoinServer\JoinServer"; Proj = "JoinServer.vcxproj" }
+          )
 
-          $projPath = Join-Path $jsDir "JoinServer.vcxproj"
-          $proj = Get-Content -Path $projPath -Raw -Encoding UTF8
-          if ($proj -notmatch "USE_SQLITE") {
-            $proj = $proj -replace "<PreprocessorDefinitions>(.*?)</PreprocessorDefinitions>", "<PreprocessorDefinitions>USE_SQLITE;`$1</PreprocessorDefinitions>"
+          foreach ($t in $targets) {
+            if (-not (Test-Path (Join-Path $t.Src "QueryManager.cpp"))) { continue }
+            $sqliteDir = Join-Path $t.Dst "sqlite3"
+            New-Item -ItemType Directory -Force -Path $sqliteDir | Out-Null
+            Copy-Item $hFile.FullName -Destination (Join-Path $sqliteDir "sqlite3.h") -Force
+            Copy-Item $cFile.FullName -Destination (Join-Path $sqliteDir "sqlite3.c") -Force
+            Copy-Item (Join-Path $t.Src "QueryManager.h") -Destination (Join-Path $t.Dst "QueryManager.h") -Force
+            Copy-Item (Join-Path $t.Src "QueryManager.cpp") -Destination (Join-Path $t.Dst "QueryManager.cpp") -Force
+
+            $projPath = Join-Path $t.Dst $t.Proj
+            $proj = Get-Content -Path $projPath -Raw -Encoding UTF8
+            if ($proj -notmatch "USE_SQLITE") {
+              $proj = $proj -replace "<PreprocessorDefinitions>(.*?)</PreprocessorDefinitions>", "<PreprocessorDefinitions>USE_SQLITE;`$1</PreprocessorDefinitions>"
+            }
+            if ($proj -notmatch "sqlite3\\sqlite3\.c") {
+              $incNode = "<AdditionalIncludeDirectories>sqlite3;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>"
+              $proj = $proj -replace "(<PreprocessorDefinitions>USE_SQLITE;.*?</PreprocessorDefinitions>)", "`$1`r`n      $incNode"
+              $cNode = "<ClCompile Include=`"sqlite3\sqlite3.c`"><PrecompiledHeader>NotUsing</PrecompiledHeader><CompileAs>CompileAsC</CompileAs><WarningLevel>TurnOffAllWarnings</WarningLevel></ClCompile>"
+              $proj = $proj -replace '(<ClCompile Include="QueryManager\.cpp" />)', "`$1`r`n    $cNode"
+            }
+            Set-Content -Path $projPath -Value $proj -Encoding UTF8
+            Write-Host "Wired SQLite into $projPath"
           }
-          if ($proj -notmatch "sqlite3\\sqlite3\.c") {
-            $incNode = "<AdditionalIncludeDirectories>sqlite3;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>"
-            $proj = $proj -replace "(<PreprocessorDefinitions>USE_SQLITE;.*?</PreprocessorDefinitions>)", "`$1`r`n      $incNode"
-            $cNode = "<ClCompile Include=`"sqlite3\sqlite3.c`"><PrecompiledHeader>NotUsing</PrecompiledHeader><CompileAs>CompileAsC</CompileAs><WarningLevel>TurnOffAllWarnings</WarningLevel></ClCompile>"
-            $proj = $proj -replace '(<ClCompile Include="QueryManager\.cpp" />)', "`$1`r`n    $cNode"
-          }
-          Set-Content -Path $projPath -Value $proj -Encoding UTF8
-          Write-Host "Patched $projPath with USE_SQLITE + sqlite3.c"
+
+      - name: Build DataServer (EX603|Win32)
+        shell: cmd
+        run: msbuild "2.DataServer\DataServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
 
       - name: Build JoinServer (EX603|Win32)
         shell: cmd
