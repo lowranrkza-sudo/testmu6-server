@@ -166,12 +166,35 @@ jobs:
         shell: cmd
         run: msbuild "3.JoinServer\JoinServer.sln" /p:Configuration=EX603 /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
 
-      - name: Apply Winlator-safe QueueTimer patch for GameServer
+      - name: Apply Winlator-safe QueueTimer & Light Diag patch for GameServer
         if: hashFiles('WinlatorPatch/4.GameServer/QueueTimer.cpp') != ''
         shell: pwsh
         run: |
-          Copy-Item "WinlatorPatch\4.GameServer\QueueTimer.cpp" -Destination "4.GameServer\GameServer\QueueTimer.cpp" -Force
-          Write-Host "Applied Winlator-safe single-thread QueueTimer.cpp to 4.GameServer\GameServer\"
+          $gsDir = "4.GameServer\GameServer"
+          Copy-Item "WinlatorPatch\4.GameServer\QueueTimer.cpp" -Destination (Join-Path $gsDir "QueueTimer.cpp") -Force
+          Write-Host "Applied Winlator-safe single-thread QueueTimer.cpp"
+
+          # 1. Instrument ServerInfo.cpp ReadInit tail & disable heavy MakeBot() spawns on Winlator
+          $siPath = Join-Path $gsDir "ServerInfo.cpp"
+          $si = Get-Content -Path $siPath -Raw -Encoding Default
+          $si = $si -replace 'BotThuMua\.MakeBot\(\);', '// [WinlatorLight] BotThuMua.MakeBot();'
+          $si = $si -replace 'ObjBotBuff\.MakeBot\(\);', '// [WinlatorLight] ObjBotBuff.MakeBot();'
+          $si = $si -replace 'gCB_BotTrader\.MakeBot\(\);', '// [WinlatorLight] gCB_BotTrader.MakeBot();'
+          $si = $si -replace '(g_OfflineMode\.ReadOffLine\([^\r\n]+;)', "`$1`r`n`tLogAdd(LOG_BLUE, `"[BootDiag] ReadOffLine OK`");"
+          $si = $si -replace '(gServerDisplayer\.InitTimeEvent\(\);)', "`$1`r`n`tLogAdd(LOG_BLUE, `"[BootDiag] InitTimeEvent OK`");"
+          $si = $si -replace '(this->LoadGHRS\(\);)', "`$1`r`n`tLogAdd(LOG_BLUE, `"[BootDiag] LoadGHRS OK`");"
+          Set-Content -Path $siPath -Value $si -Encoding Default -NoNewline
+          Write-Host "Patched ServerInfo.cpp (WinlatorLight + BootDiag)"
+
+          # 2. Instrument GameMain.cpp GameMainInit after ReadInit()
+          $gmPath = Join-Path $gsDir "GameMain.cpp"
+          $gm = Get-Content -Path $gmPath -Raw -Encoding Default
+          $gm = $gm -replace '(gServerInfo\.ReadInit\(\);)', "`$1`r`n`tLogAdd(LOG_BLUE, `"[BootDiag] ReadInit DONE`");"
+          $gm = $gm -replace '(gObjSetExperienceTable\(\);)', "`$1`r`n`tLogAdd(LOG_BLUE, `"[BootDiag] ExperienceTable OK`");"
+          $gm = $gm -replace '(gMonsterManager\.SetMonsterData\(\);)', "LogAdd(LOG_BLUE, `"[BootDiag] SetMonsterData START`");`r`n`t`$1`r`n`tLogAdd(LOG_BLUE, `"[BootDiag] SetMonsterData DONE`");"
+          $gm = $gm -replace '(gDataServerConnection\.Init\([^\r\n]+;)', "`$1`r`n`tLogAdd(LOG_BLUE, `"[BootDiag] Connections Init DONE`");"
+          Set-Content -Path $gmPath -Value $gm -Encoding Default -NoNewline
+          Write-Host "Patched GameMain.cpp (BootDiag)"
 
       - name: Build GameServer (EX603|Win32)
         shell: cmd
