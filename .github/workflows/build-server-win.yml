@@ -103,6 +103,20 @@ jobs:
         shell: cmd
         run: msbuild "4.GameServer\GameServer.sln" /p:Configuration=EX603CS /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
 
+      - name: Build MuLauncher.exe (Win32 / Winlator compatible)
+        if: hashFiles('MuLauncher/MuLauncher.cpp') != ''
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $installPath = & $vswhere -latest -products * -property installationPath
+          $vcvars = Join-Path $installPath "VC\Auxiliary\Build\vcvars32.bat"
+          if (Test-Path $vcvars) {
+            New-Item -ItemType Directory -Force -Path "out_exe" | Out-Null
+            cmd /c "`"$vcvars`" && cl /nologo /O2 /EHsc /MT MuLauncher\MuLauncher.cpp /Fe:out_exe\MuLauncher.exe /Fo:MuLauncher\MuLauncher.obj"
+          } else {
+            Write-Warning "vcvars32.bat not found, skipping MuLauncher.exe"
+          }
+
       - name: Collect built EXE artifacts and All-in-One Launcher
         shell: pwsh
         run: |
@@ -122,7 +136,7 @@ jobs:
             exit 1
           }
           if (Test-Path "MuLauncher") {
-            Copy-Item "MuLauncher\*" -Destination "out_exe\" -Recurse -Force
+            Copy-Item "MuLauncher\*.bat","MuLauncher\*.ps1" -Destination "out_exe\" -Force -ErrorAction SilentlyContinue
             Write-Host "Copied MuLauncher (Start-AllInOne.bat + MuLauncher.ps1)"
           }
 
