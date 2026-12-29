@@ -1,4 +1,4 @@
-name: Build MU S6 Server (Windows x86)
+name: Build MU S6 Server (Windows x86) + All-in-One Launcher
 
 on:
   workflow_dispatch:
@@ -15,7 +15,10 @@ jobs:
       - name: Extract server source zip if present
         shell: pwsh
         run: |
-          if (Test-Path "testmu6-server-complete-v7.zip") {
+          if (Test-Path "testmu6-server-complete-v7 (1).zip") {
+            Write-Host "Extracting testmu6-server-complete-v7 (1).zip..."
+            Expand-Archive -Path "testmu6-server-complete-v7 (1).zip" -DestinationPath "." -Force
+          } elseif (Test-Path "testmu6-server-complete-v7.zip") {
             Write-Host "Extracting testmu6-server-complete-v7.zip..."
             Expand-Archive -Path "testmu6-server-complete-v7.zip" -DestinationPath "." -Force
           } elseif (Test-Path "testmu6-server-complete-v6.zip") {
@@ -100,7 +103,7 @@ jobs:
         shell: cmd
         run: msbuild "4.GameServer\GameServer.sln" /p:Configuration=EX603CS /p:Platform=Win32 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
 
-      - name: Collect built EXE artifacts
+      - name: Collect built EXE artifacts and All-in-One Launcher
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "out_exe" | Out-Null
@@ -118,10 +121,14 @@ jobs:
             Write-Error "No .exe files collected!"
             exit 1
           }
+          if (Test-Path "MuLauncher") {
+            Copy-Item "MuLauncher\*" -Destination "out_exe\" -Recurse -Force
+            Write-Host "Copied MuLauncher (Start-AllInOne.bat + MuLauncher.ps1)"
+          }
 
       - name: Upload Server EXE Artifact
         uses: actions/upload-artifact@v4
         with:
           name: testmu6-s6-server-win32-exe
-          path: out_exe/*.exe
+          path: out_exe/*
           if-no-files-found: error
